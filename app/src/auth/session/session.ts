@@ -38,6 +38,10 @@ export function createSessionAuth(store: SessionStore, config: Config, pool: mys
       res.clearCookie(SID_COOKIE, authCookieOptions());
     },
 
+    async logoutOtherDevices(req, _res, user) {
+      await store.destroyAllForUser(user.id, readSid(req) ?? undefined);
+    },
+
     async authenticate(req, res, next) {
       const sid = readSid(req);
       if (!sid) return next();

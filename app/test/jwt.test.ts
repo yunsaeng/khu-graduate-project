@@ -41,6 +41,10 @@ async function setup(accessTtl?: number) {
     await auth.logout(req, res);
     res.sendStatus(204);
   });
+  app.post('/logout-others', auth.authenticate, async (req, res) => {
+    await auth.logoutOtherDevices(req, res, res.locals.user!);
+    res.sendStatus(204);
+  });
   app.get('/me', auth.authenticate, (_req, res) => {
     if (!res.locals.user) return void res.sendStatus(401);
     res.json(res.locals.user);
@@ -204,5 +208,45 @@ describe('JWT 인증', () => {
     await sleep(2100);
     await request(app).post('/relogin').set('Cookie', cookieHeader(first)).send({ userId: user.id });
     expect(await store.countActive()).toBe(1);
+  });
+
+  test('다른 기기를 로그아웃하면 다른 기기의 refresh token은 거부되고 현재 기기는 새 토큰으로 유지된다', async () => {
+    const { app, user, store } = await setup();
+    const phone = cookiesFrom(await request(app).post('/login').send({ userId: user.id }));
+    const laptop = cookiesFrom(await request(app).post('/login').send({ userId: user.id }));
+
+    const res = await request(app).post('/logout-others').set('Cookie', cookieHeader(laptop));
+    expect(res.status).toBe(204);
+    const fresh = cookiesFrom(res);
+    expect(fresh.refresh_token).toBeTruthy();
+    expect(fresh.refresh_token).not.toBe(laptop.refresh_token);
+
+    expect((await request(app).get('/me').set('Cookie', `refresh_token=${phone.refresh_token}`)).status).toBe(401);
+    expect((await request(app).get('/me').set('Cookie', `refresh_token=${laptop.refresh_token}`)).status).toBe(401);
+    expect((await request(app).get('/me').set('Cookie', cookieHeader(fresh))).status).toBe(200);
+    expect((await request(app).get('/me').set('Cookie', `refresh_token=${fresh.refresh_token}`)).status).toBe(200);
+    expect(await store.countActive()).toBe(1);
+  });
+
+  test('JWT 한계: 다른 기기를 로그아웃한 뒤에도 그 기기의 access token은 만료 전까지 통과한다', async () => {
+    const { app, user } = await setup();
+    const phone = cookiesFrom(await request(app).post('/login').send({ userId: user.id }));
+    const laptop = cookiesFrom(await request(app).post('/login').send({ userId: user.id }));
+
+    await request(app).post('/logout-others').set('Cookie', cookieHeader(laptop));
+
+    // refresh token은 폐기됐지만 이미 발급된 access token은 서버가 취소할 수 없다
+    expect((await request(app).get('/me').set('Cookie', `refresh_token=${phone.refresh_token}`)).status).toBe(401);
+    expect((await request(app).get('/me').set('Cookie', `access_token=${phone.access_token}`)).status).toBe(200);
+  });
+
+  test('access가 만료된 채 다른 기기를 로그아웃해도 현재 기기의 쿠키는 하나씩만 내려간다', async () => {
+    const { app, user } = await setup(1);
+    const laptop = cookiesFrom(await request(app).post('/login').send({ userId: user.id }));
+    await sleep(2100);
+    const res = await request(app).post('/logout-others').set('Cookie', cookieHeader(laptop));
+    const list = (res.headers['set-cookie'] as unknown as string[]).filter((c) => c.startsWith('refresh_token='));
+    expect(list).toHaveLength(1);
+    expect((await request(app).get('/me').set('Cookie', cookieHeader(cookiesFrom(res)))).status).toBe(200);
   });
 });

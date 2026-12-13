@@ -194,6 +194,29 @@ describe.each(['session', 'jwt'] as const)('SSR 블로그 (%s)', (auth) => {
     expect(newLogin.status).toBe(302);
   });
 
+  test('비밀번호를 바꾸면 다른 기기(다른 쿠키 jar)는 로그아웃되고 현재 기기는 유지된다', async () => {
+    const { app, base, cookie } = await setup(auth);
+    const other = cookieHeader(await request(app).post(`${base}/login`).type('form').send({ username: 'alice', password: PASSWORD }));
+    expect((await request(app).get(`${base}/posts/new`).set('Cookie', other)).status).toBe(200);
+
+    const res = await request(app).post(`${base}/password`).set('Cookie', cookie).type('form').send({ password: 'new-password-5678' });
+    expect(res.status).toBe(302);
+
+    const current = cookieHeader(res) || cookie;
+    expect((await request(app).get(`${base}/posts/new`).set('Cookie', current)).status).toBe(200);
+    // JWT는 access token이 남아 있어 refresh token만 보낸다
+    const otherCheck = auth === 'jwt' ? other.split('; ').filter((c) => c.startsWith('refresh_token=')).join('; ') : other;
+    expect((await request(app).get(`${base}/posts/new`).set('Cookie', otherCheck)).status).toBe(302);
+  });
+
+  test('비밀번호 변경이 검증에 실패하면 다른 기기는 로그아웃되지 않는다', async () => {
+    const { app, base, cookie } = await setup(auth);
+    const other = cookieHeader(await request(app).post(`${base}/login`).type('form').send({ username: 'alice', password: PASSWORD }));
+    const res = await request(app).post(`${base}/password`).set('Cookie', cookie).type('form').send({ password: 'short' });
+    expect(res.status).toBe(400);
+    expect((await request(app).get(`${base}/posts/new`).set('Cookie', other)).status).toBe(200);
+  });
+
   test('너무 짧은 새 비밀번호는 400으로 폼을 다시 보여준다', async () => {
     const { app, base, cookie } = await setup(auth);
     const res = await request(app).post(`${base}/password`).set('Cookie', cookie).type('form').send({ password: 'short' });

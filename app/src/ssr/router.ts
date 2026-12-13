@@ -173,6 +173,8 @@ export function createSsrRouter(auth: AuthKind, method: AuthMethod, deps: AppDep
       if (err instanceof ValidationError) return renderPage(res, 400, 'password', auth, { error: err.message });
       throw err;
     }
+    // 비밀번호가 실제로 바뀐 뒤에만 다른 기기를 끊습니다. 현재 기기는 로그인을 유지합니다
+    await method.logoutOtherDevices(req, res, res.locals.user!);
     res.redirect(`/ssr/${auth}/posts`);
   });
 

@@ -32,6 +32,13 @@ function clearCookies(res: Response): void {
 export function createJwtAuth(refreshStore: RefreshStore, config: Config, pool: mysql.Pool): AuthMethod {
   /** 두 쿠키 모두 토큰 수명만큼 유지합니다. refresh 쿠키는 브라우저를 다시 켜도 남아 있어야 합니다. */
   function setCookies(res: Response, userId: number, refreshToken: string): void {
+    // 같은 응답에서 authenticate가 이미 쿠키를 내려보냈다면 중복 Set-Cookie 없이 새 값으로 바꿉니다
+    const previous = res.getHeader('Set-Cookie');
+    if (previous) {
+      const kept = [previous].flat().map(String).filter((c) => !c.startsWith(`${ACCESS_COOKIE}=`) && !c.startsWith(`${REFRESH_COOKIE}=`));
+      res.removeHeader('Set-Cookie');
+      if (kept.length > 0) res.setHeader('Set-Cookie', kept);
+    }
     res.cookie(ACCESS_COOKIE, signAccessToken(userId, config), {
       ...authCookieOptions(),
       maxAge: config.accessTokenTtlSeconds * 1000,
@@ -67,6 +74,15 @@ export function createJwtAuth(refreshStore: RefreshStore, config: Config, pool: 
       await revokeCurrent(req, res);
       // access token은 서버에서 취소할 수 없어 만료 전까지 유효합니다
       clearCookies(res);
+    },
+
+    async logoutOtherDevices(_req, res, user) {
+      // 모든 refresh token(이번 요청에서 회전된 것 포함)을 폐기하고 현재 기기에만 새로 발급합니다.
+      // 다른 기기의 access token은 서버에서 취소할 수 없어 만료 전까지 유효합니다
+      await refreshStore.revokeAll(user.id);
+      const token = await refreshStore.issue(user.id);
+      setCookies(res, user.id, token);
+      rotatedTokens.set(res, token);
     },
 
     async authenticate(req, res, next) {

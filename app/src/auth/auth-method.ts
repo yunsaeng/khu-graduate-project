@@ -14,6 +14,8 @@ declare global {
 export interface AuthMethod {
   login(req: Request, res: Response, user: User): Promise<void>;
   logout(req: Request, res: Response): Promise<void>;
+  /** 현재 기기만 남기고 그 사용자의 다른 기기 로그인을 모두 끊습니다. 비밀번호를 바꾼 뒤에 부릅니다. */
+  logoutOtherDevices(req: Request, res: Response, user: User): Promise<void>;
   /** 성공하면 `res.locals.user`를 채웁니다. 실패해도 막지 않고 `next()`합니다. */
   authenticate: RequestHandler;
 }

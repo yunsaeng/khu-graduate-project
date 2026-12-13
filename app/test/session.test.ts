@@ -34,6 +34,10 @@ describe.each(['memory', 'redis', 'mysql'] as const)('세션 인증 (%s 저장�
       await auth.logout(req, res);
       res.sendStatus(204);
     });
+    app.post('/logout-others', auth.authenticate, async (req, res) => {
+      await auth.logoutOtherDevices(req, res, res.locals.user!);
+      res.sendStatus(204);
+    });
     app.get('/me', auth.authenticate, (_req, res) => {
       if (!res.locals.user) return void res.sendStatus(401);
       res.json(res.locals.user);
@@ -119,5 +123,19 @@ describe.each(['memory', 'redis', 'mysql'] as const)('세션 인증 (%s 저장�
     expect((await request(app).get('/me').set('Cookie', cookie)).status).toBe(200);
     await sleep(2200);
     expect((await request(app).get('/me').set('Cookie', cookie)).status).toBe(401);
+  });
+
+  test('다른 기기를 로그아웃해도 현재 기기와 다른 사용자의 세션은 유지된다', async () => {
+    const { app, user, pool } = await setup();
+    const bob = await createUser(pool, { username: 'bob', password: 'password-1234' });
+    const phone = sidFrom(await request(app).post('/login').send({ userId: user.id }));
+    const laptop = sidFrom(await request(app).post('/login').send({ userId: user.id }));
+    const bobSid = sidFrom(await request(app).post('/login').send({ userId: bob.id }));
+
+    expect((await request(app).post('/logout-others').set('Cookie', `sid=${laptop}`)).status).toBe(204);
+
+    expect((await request(app).get('/me').set('Cookie', `sid=${phone}`)).status).toBe(401);
+    expect((await request(app).get('/me').set('Cookie', `sid=${laptop}`)).status).toBe(200);
+    expect((await request(app).get('/me').set('Cookie', `sid=${bobSid}`)).status).toBe(200);
   });
 });
