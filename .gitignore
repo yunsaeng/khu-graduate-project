@@ -11,3 +11,4 @@ coverage
 .env
 .DS_Store
 /instructions
+.env.test
