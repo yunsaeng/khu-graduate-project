@@ -1,3 +1,4 @@
+import bcrypt from 'bcrypt';
 import { testDeps } from './setup.js';
 import {
   createUser,
@@ -65,5 +66,21 @@ describe('users.repo', () => {
     const u = await createUser(pool, { username: 'alice', password: 'password123' });
     expect(await findUserById(pool, u.id)).toEqual(u);
     expect(await findUserById(pool, 9999)).toBeNull();
+  });
+
+  test('없는 아이디여도 bcrypt.compare를 실행해 응답 시간으로 아이디 존재 여부가 드러나지 않게 한다', async () => {
+    const { pool } = await testDeps();
+    const spy = vi.spyOn(bcrypt, 'compare');
+    try {
+      expect(await verifyPassword(pool, 'nobody', 'password123')).toBeNull();
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test('비밀번호 길이 오류 메시지는 상한을 72바이트로 알린다', async () => {
+    const { pool } = await testDeps();
+    await expect(createUser(pool, { username: 'alice', password: 'a'.repeat(73) })).rejects.toThrow('72바이트');
   });
 });

@@ -2,6 +2,10 @@ import { loadConfig, type Config } from '../src/config.js';
 import { createPool } from '../src/db/pool.js';
 import { migrate } from '../src/db/migrate.js';
 import { createRedis, type RedisClient } from '../src/redis.js';
+import type { AppDeps } from '../src/app.js';
+import { createSessionStore } from '../src/auth/session/store.js';
+import { RefreshStore } from '../src/auth/jwt/refresh-store.js';
+import { LoginLimiter } from '../src/auth/login-limiter.js';
 import type mysql from 'mysql2/promise';
 
 try {
@@ -33,6 +37,20 @@ export function testDeps(): Promise<TestDeps> {
     return { pool: createPool(config.mysqlUrl), redis: await createRedis(config.redisUrl), config };
   })();
   return deps;
+}
+
+/** 테스트용 전체 AppDeps를 만듭니다. 필요한 값만 overrides로 바꿉니다. */
+export async function appDeps(overrides: Partial<AppDeps> = {}): Promise<AppDeps> {
+  const { pool, redis, config } = await testDeps();
+  return {
+    config,
+    pool,
+    redis,
+    sessionStore: createSessionStore(config.sessionStore, { pool, redis }),
+    refreshStore: new RefreshStore(redis, config.refreshTokenTtlSeconds),
+    loginLimiter: new LoginLimiter(redis, config),
+    ...overrides,
+  };
 }
 
 export async function resetDb(pool: mysql.Pool): Promise<void> {

@@ -2,6 +2,8 @@ import bcrypt from 'bcrypt';
 import type mysql from 'mysql2/promise';
 
 const BCRYPT_COST = 10;
+// 없는 아이디에도 bcrypt.compare를 한 번 실행해, 응답 시간으로 가입된 아이디를 알아내지 못하게 합니다
+const DUMMY_HASH = '$2b$10$sJZz9OO6MBjpaOL.2KE80eyGWTt6q.3DAFN8Nsd7A2H9ROFiHQVW2';
 
 export interface User {
   id: number;
@@ -33,7 +35,7 @@ function validateUsername(username: string): void {
 
 function validatePassword(password: string): void {
   if (password.length < 8 || Buffer.byteLength(password) > 72) {
-    throw new ValidationError('password', '비밀번호는 8~72자여야 합니다');
+    throw new ValidationError('password', '비밀번호는 8자 이상, 72바이트 이하여야 합니다');
   }
 }
 
@@ -66,8 +68,8 @@ export async function verifyPassword(
     [username],
   );
   const row = rows[0];
-  if (!row) return null;
-  if (!(await bcrypt.compare(password, row.password_hash))) return null;
+  const matches = await bcrypt.compare(password, row?.password_hash ?? DUMMY_HASH);
+  if (!row || !matches) return null;
   return { id: row.id, username: row.username };
 }
 

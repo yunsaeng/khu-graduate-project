@@ -3,6 +3,9 @@ import { loadConfig } from './config.js';
 import { createPool } from './db/pool.js';
 import { migrate } from './db/migrate.js';
 import { createRedis } from './redis.js';
+import { createSessionStore } from './auth/session/store.js';
+import { RefreshStore } from './auth/jwt/refresh-store.js';
+import { LoginLimiter } from './auth/login-limiter.js';
 
 const config = loadConfig(process.env);
 const pool = createPool(config.mysqlUrl);
@@ -22,10 +25,16 @@ async function migrateWithRetry(attempts = 30): Promise<string[]> {
 
 const applied = await migrateWithRetry();
 console.log(`${config.serverName} migrations applied: ${applied.join(', ') || '(none)'}`);
-// 계획 2에서 세션·토큰 저장소가 이 연결을 씁니다
-await createRedis(config.redisUrl);
+const redis = await createRedis(config.redisUrl);
 
-const app = createApp({ config });
+const app = createApp({
+  config,
+  pool,
+  redis,
+  sessionStore: createSessionStore(config.sessionStore, { pool, redis }),
+  refreshStore: new RefreshStore(redis, config.refreshTokenTtlSeconds),
+  loginLimiter: new LoginLimiter(redis, config),
+});
 
 app.listen(config.port, () => {
   console.log(`${config.serverName} listening on :${config.port}`);

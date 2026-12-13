@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title><%= title %> - Lab Blog</title>
+</head>
+<body>
+  <header id="status-bar">
+    <span>화면: <strong>SSR</strong></span>
+    <span>인증: <strong><%= auth ?? '없음' %></strong></span>
+    <% if (user) { %>
+      <span>로그인: <strong><%= user.username %></strong></span>
+      <form method="post" action="/ssr/<%= auth %>/logout"><button type="submit">로그아웃</button></form>
+    <% } else if (auth) { %>
+      <a href="/ssr/<%= auth %>/login">로그인</a>
+      <a href="/ssr/<%= auth %>/register">회원가입</a>
+    <% } %>
+  </header>
+  <main>
+<%- body %>
+  </main>
+</body>
+</html>

@@ -1,0 +1,7 @@
+<h1>로그인</h1>
+<% if (error) { %><p role="alert"><%= error %></p><% } %>
+<form method="post" action="/ssr/<%= auth %>/login">
+  <label>아이디 <input name="username" value="<%= username %>" required></label>
+  <label>비밀번호 <input name="password" type="password" required></label>
+  <button type="submit">로그인</button>
+</form>
