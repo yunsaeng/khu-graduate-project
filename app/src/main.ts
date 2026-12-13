@@ -14,7 +14,7 @@ const pool = createPool(config.mysqlUrl);
 async function migrateWithRetry(attempts = 30): Promise<string[]> {
   for (let i = 1; ; i++) {
     try {
-      return await migrate(pool);
+      return await migrate(config.mysqlUrl);
     } catch (err) {
       if (i >= attempts) throw err;
       console.log(`DB 준비 대기 중 (${i}/${attempts}): ${(err as Error).message}`);

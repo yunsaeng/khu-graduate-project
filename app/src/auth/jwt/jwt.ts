@@ -49,16 +49,22 @@ export function createJwtAuth(refreshStore: RefreshStore, config: Config, pool: 
     return user;
   }
 
+  async function revokeCurrent(req: Request, res: Response): Promise<void> {
+    const refreshToken = readRefreshToken(req);
+    if (refreshToken) await refreshStore.revoke(refreshToken);
+    const rotated = rotatedTokens.get(res);
+    if (rotated) await refreshStore.revoke(rotated);
+  }
+
   return {
-    async login(_req, res, user) {
+    async login(req, res, user) {
+      // 이미 로그인한 쿠키가 있으면 그 refresh token(과 이번 요청에서 회전된 것)을 폐기하고 새로 발급합니다
+      await revokeCurrent(req, res);
       setCookies(res, user.id, await refreshStore.issue(user.id));
     },
 
     async logout(req, res) {
-      const refreshToken = readRefreshToken(req);
-      if (refreshToken) await refreshStore.revoke(refreshToken);
-      const rotated = rotatedTokens.get(res);
-      if (rotated) await refreshStore.revoke(rotated);
+      await revokeCurrent(req, res);
       // access token은 서버에서 취소할 수 없어 만료 전까지 유효합니다
       clearCookies(res);
     },

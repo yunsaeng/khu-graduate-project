@@ -1,13 +1,14 @@
 import { readdir, readFile } from 'node:fs/promises';
-import type mysql from 'mysql2/promise';
+import mysql from 'mysql2/promise';
 
 // 컴파일된 모듈(dist/db)과 소스(src/db) 모두 app/migrations를 가리킵니다
 const MIGRATIONS_DIR = new URL('../../migrations/', import.meta.url);
 const LOCK_NAME = 'lab_migrate';
 
-export async function migrate(pool: mysql.Pool): Promise<string[]> {
+/** 마이그레이션 파일은 문장이 여러 개라서 multipleStatements가 필요합니다. 앱 풀에는 켜지 않고 전용 연결로만 씁니다. */
+export async function migrate(url: string): Promise<string[]> {
   // 서버 2대가 동시에 시작하므로 하나의 연결에서 이름 있는 락을 잡습니다
-  const conn = await pool.getConnection();
+  const conn = await mysql.createConnection({ uri: url, multipleStatements: true, allowPublicKeyRetrieval: true });
   try {
     const [lockRows] = await conn.query<mysql.RowDataPacket[]>(`SELECT GET_LOCK(?, 30) AS got`, [LOCK_NAME]);
     if (lockRows[0]?.got !== 1) throw new Error(`마이그레이션 락(${LOCK_NAME})을 얻지 못했습니다`);
@@ -30,6 +31,6 @@ export async function migrate(pool: mysql.Pool): Promise<string[]> {
       await conn.query('SELECT RELEASE_LOCK(?)', [LOCK_NAME]);
     }
   } finally {
-    conn.release();
+    await conn.end();
   }
 }

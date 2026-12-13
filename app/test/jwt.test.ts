@@ -33,6 +33,10 @@ async function setup(accessTtl?: number) {
     await auth.login(req, res, (await findUserById(pool, req.body.userId))!);
     res.sendStatus(204);
   });
+  app.post('/relogin', auth.authenticate, async (req, res) => {
+    await auth.login(req, res, (await findUserById(pool, req.body.userId))!);
+    res.sendStatus(204);
+  });
   app.post('/logout', auth.authenticate, async (req, res) => {
     await auth.logout(req, res);
     res.sendStatus(204);
@@ -180,5 +184,25 @@ describe('JWT 인증', () => {
 
     await request(app).get('/me').set('Cookie', `access_token=${signAccessToken(user.id, config)}`);
     expect(await store.countActive()).toBe(0);
+  });
+
+  test('다시 로그인하면 이전 refresh token을 폐기한다', async () => {
+    const { app, user, store } = await setup();
+    const first = cookiesFrom(await request(app).post('/login').send({ userId: user.id }));
+    const second = cookiesFrom(
+      await request(app).post('/relogin').set('Cookie', cookieHeader(first)).send({ userId: user.id }),
+    );
+    expect(await store.countActive()).toBe(1);
+    const res = await request(app).get('/me').set('Cookie', `refresh_token=${first.refresh_token}`);
+    expect(res.status).toBe(401);
+    expect((await request(app).get('/me').set('Cookie', cookieHeader(second))).status).toBe(200);
+  });
+
+  test('access가 만료된 채 다시 로그인해도 회전된 refresh token까지 폐기한다', async () => {
+    const { app, user, store } = await setup(1);
+    const first = cookiesFrom(await request(app).post('/login').send({ userId: user.id }));
+    await sleep(2100);
+    await request(app).post('/relogin').set('Cookie', cookieHeader(first)).send({ userId: user.id });
+    expect(await store.countActive()).toBe(1);
   });
 });

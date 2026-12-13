@@ -69,8 +69,8 @@ export async function resetDb(pool: mysql.Pool): Promise<void> {
 }
 
 beforeAll(async () => {
-  const { pool } = await testDeps();
-  await migrate(pool);
+  const { config } = await testDeps();
+  await migrate(config.mysqlUrl);
 });
 
 beforeEach(async () => {
