@@ -21,6 +21,15 @@ let deps: Promise<TestDeps> | undefined;
 export function testDeps(): Promise<TestDeps> {
   deps ??= (async () => {
     const config = loadConfig(process.env);
+    // 테스트는 테이블을 TRUNCATE하고 Redis를 flush하므로 개발용 DB를 가리키면 중단합니다
+    const dbName = new URL(config.mysqlUrl).pathname.slice(1);
+    if (!dbName.endsWith('_test')) {
+      throw new Error(`테스트 MySQL DB 이름은 _test로 끝나야 합니다: ${dbName}`);
+    }
+    const redisDb = Number(new URL(config.redisUrl).pathname.slice(1) || '0');
+    if (!(redisDb > 0)) {
+      throw new Error('테스트 Redis URL은 0이 아닌 DB 번호를 지정해야 합니다 (예: redis://localhost:6379/1)');
+    }
     return { pool: createPool(config.mysqlUrl), redis: await createRedis(config.redisUrl), config };
   })();
   return deps;
