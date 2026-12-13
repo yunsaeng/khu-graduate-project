@@ -29,6 +29,16 @@ return {'ok', raw}
 `;
 
 /**
+ * 사용자 집합에서 `rt:<hash>` 키가 이미 만료된 해시를 지웁니다.
+ * 사용했지만 아직 만료되지 않은 토큰은 남겨야 합니다. revokeAll이 그 토큰까지 지워야 하기 때문입니다.
+ */
+const PRUNE_EXPIRED_SCRIPT = `
+for _, hash in ipairs(redis.call('SMEMBERS', KEYS[1])) do
+  if redis.call('EXISTS', 'rt:' .. hash) == 0 then redis.call('SREM', KEYS[1], hash) end
+end
+`;
+
+/**
  * refresh token 저장소입니다. 토큰은 한 번만 쓸 수 있고, 쓸 때마다 새 토큰으로 바뀝니다(회전).
  * 이미 쓴 토큰이 다시 오면 탈취로 보고 그 사용자의 refresh token을 모두 폐기합니다.
  * Redis에는 토큰 원문 대신 SHA-256 해시만 저장합니다.
@@ -43,6 +53,8 @@ export class RefreshStore {
     const token = randomBytes(32).toString('hex');
     const hash = hashToken(token);
     const entry: Entry = { userId, used: false };
+    // 회전할 때마다 집합이 커지므로, 이미 만료된 토큰의 해시를 먼저 정리합니다
+    await this.redis.eval(PRUNE_EXPIRED_SCRIPT, { keys: [userKey(userId)] });
     await this.redis
       .multi()
       .set(tokenKey(hash), JSON.stringify(entry), { EX: this.ttlSeconds })

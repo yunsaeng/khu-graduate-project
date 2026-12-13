@@ -104,6 +104,21 @@ describe('RefreshStore', () => {
     expect(await store.countActive()).toBe(2);
   });
 
+  test('issue는 이미 만료된 토큰의 해시를 사용자 집합에서 지운다', async () => {
+    const { store, redis } = await setup();
+    const alive = await store.issue(1);
+    await redis.sAdd('rt:user:1', 'dead'.repeat(16)); // rt:<hash> 키는 이미 만료된 것으로 간주
+    const fresh = await store.issue(1);
+    expect((await redis.sMembers('rt:user:1')).sort()).toEqual([sha256(alive), sha256(fresh)].sort());
+  });
+
+  test('issue는 사용했지만 아직 만료되지 않은 토큰의 해시는 집합에 남긴다', async () => {
+    const { store, redis } = await setup();
+    const t = await store.issue(1);
+    await store.rotate(t);
+    expect(await redis.sMembers('rt:user:1')).toContain(sha256(t));
+  });
+
   test('토큰은 refresh 수명이 지나면 사라진다', async () => {
     const { store } = await setup(1);
     const t = await store.issue(1);

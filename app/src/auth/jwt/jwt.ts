@@ -11,6 +11,9 @@ const ACCESS_COOKIE = 'access_token';
 const REFRESH_COOKIE = 'refresh_token';
 const REFRESH_FORMAT = /^[0-9a-f]{64}$/;
 
+/** authenticate가 이번 요청에서 새로 발급한 refresh token입니다. 같은 요청의 logout이 이것도 폐기해야 합니다. */
+const rotatedTokens = new WeakMap<Response, string>();
+
 function readCookie(req: Request, name: string): string | null {
   const value: unknown = req.cookies?.[name];
   return typeof value === 'string' && value !== '' ? value : null;
@@ -54,6 +57,8 @@ export function createJwtAuth(refreshStore: RefreshStore, config: Config, pool: 
     async logout(req, res) {
       const refreshToken = readRefreshToken(req);
       if (refreshToken) await refreshStore.revoke(refreshToken);
+      const rotated = rotatedTokens.get(res);
+      if (rotated) await refreshStore.revoke(rotated);
       // access token은 서버에서 취소할 수 없어 만료 전까지 유효합니다
       clearCookies(res);
     },
@@ -64,6 +69,7 @@ export function createJwtAuth(refreshStore: RefreshStore, config: Config, pool: 
       if (verified) {
         const user = await loadUser(res, verified.userId);
         if (user) res.locals.user = user;
+        else await refreshStore.revokeAll(verified.userId);
         return next();
       }
 
@@ -83,6 +89,7 @@ export function createJwtAuth(refreshStore: RefreshStore, config: Config, pool: 
         return next();
       }
       setCookies(res, user.id, rotated.token);
+      rotatedTokens.set(res, rotated.token);
       res.locals.user = user;
       next();
     },

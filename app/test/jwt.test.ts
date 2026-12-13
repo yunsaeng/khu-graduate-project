@@ -141,6 +141,19 @@ describe('JWT 인증', () => {
     expect(res.status).toBe(401);
   });
 
+  test('access가 만료된 채 로그아웃해도 자동 재발급된 refresh token까지 폐기된다', async () => {
+    const { app, user, store } = await setup(1);
+    const c = cookiesFrom(await request(app).post('/login').send({ userId: user.id }));
+    await sleep(2100);
+
+    const out = await request(app).post('/logout').set('Cookie', cookieHeader(c));
+    expect(out.status).toBe(204);
+    expect(await store.countActive()).toBe(0);
+    const renewed = cookiesFrom(out);
+    const res = await request(app).get('/me').set('Cookie', `refresh_token=${renewed.refresh_token}`);
+    expect(res.status).toBe(401);
+  });
+
   test('로그아웃해도 이미 발급된 access token은 만료 전까지 유효하다', async () => {
     const { app, user } = await setup();
     const c = cookiesFrom(await request(app).post('/login').send({ userId: user.id }));
@@ -156,5 +169,16 @@ describe('JWT 인증', () => {
     expect(res.status).toBe(401);
     expect(rawCookie(res, 'access_token')).toMatch(/^access_token=;/);
     expect(rawCookie(res, 'refresh_token')).toMatch(/^refresh_token=;/);
+  });
+
+  test('access token은 유효하지만 사용자가 삭제됐으면 그 사용자의 refresh token도 폐기한다', async () => {
+    const { app, user, pool, store } = await setup();
+    await request(app).post('/login').send({ userId: user.id });
+    expect(await store.countActive()).toBe(1);
+    await pool.execute('DELETE FROM users WHERE id = ?', [user.id]);
+    const { config } = await testDeps();
+
+    await request(app).get('/me').set('Cookie', `access_token=${signAccessToken(user.id, config)}`);
+    expect(await store.countActive()).toBe(0);
   });
 });
