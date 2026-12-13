@@ -22,6 +22,7 @@
 | [0004](0004-multi-server.md) | 서버 여러 대: Docker Compose + Nginx | 사용자 결정 | 2026-12-13 |
 | [0005](0005-test-and-measure-tools.md) | 테스트와 측정: Vitest, Playwright, k6 | 사용자 결정 | 2026-12-13 |
 | [0006](0006-execution-method.md) | 구현 실행 방식: Subagent 방식 | 사용자 결정 | 2026-12-13 |
+| [0007](0007-password-change-logout.md) | 비밀번호 변경 시 다른 기기 로그아웃 | 사용자 결정 | 2026-12-13 |
 
 ## 양식
 
