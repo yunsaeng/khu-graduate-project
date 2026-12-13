@@ -154,7 +154,7 @@ describe.each(['session', 'jwt'] as const)('SSR 블로그 (%s)', (auth) => {
   });
 
   test('제목이나 본문이 비었거나 제목이 200자를 넘으면 400으로 폼을 다시 보여준다', async () => {
-    const { app, base, cookie, deps } = await setup(auth);
+    const { app, base, cookie } = await setup(auth);
     for (const body of [{ title: '', body: 'b' }, { title: 't', body: '' }, { title: 'x'.repeat(201), body: 'b' }]) {
       const res = await request(app).post(`${base}/posts`).set('Cookie', cookie).type('form').send(body);
       expect(res.status).toBe(400);
@@ -162,7 +162,6 @@ describe.each(['session', 'jwt'] as const)('SSR 블로그 (%s)', (auth) => {
     }
     expect(await request(app).post(`${base}/posts`).set('Cookie', cookie).type('form').send({ title: 'x'.repeat(200), body: 'b' }))
       .toMatchObject({ status: 302 });
-    expect(deps).toBeDefined();
   });
 
   test('댓글이 비었거나 1000자를 넘으면 400', async () => {

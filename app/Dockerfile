@@ -15,6 +15,7 @@ COPY app/package.json app/
 RUN npm ci -w app --omit=dev
 COPY --from=build /repo/app/dist app/dist
 COPY app/migrations app/migrations
+COPY app/public app/public
 WORKDIR /repo/app
 EXPOSE 3000
 CMD ["node", "dist/main.js"]

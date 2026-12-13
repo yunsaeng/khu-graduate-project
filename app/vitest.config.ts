@@ -6,5 +6,6 @@ export default defineConfig({
     include: ['test/**/*.test.ts'],
     setupFiles: ['test/setup.ts'],
     fileParallelism: false,
+    restoreMocks: true,
   },
 });
