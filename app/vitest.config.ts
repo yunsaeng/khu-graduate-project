@@ -7,5 +7,10 @@ export default defineConfig({
     setupFiles: ['test/setup.ts'],
     fileParallelism: false,
     restoreMocks: true,
+    coverage: {
+      provider: 'v8',
+      include: ['src/auth/**', 'src/blog/sanitize.ts', 'src/users/**'],
+      thresholds: { lines: 80 },
+    },
   },
 });
