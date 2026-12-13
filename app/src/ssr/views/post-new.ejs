@@ -1,0 +1,9 @@
+<h1>글쓰기</h1>
+<% if (error) { %><p role="alert"><%= error %></p><% } %>
+<form method="post" action="/ssr/<%= auth %>/posts">
+  <p><label>제목 <input type="text" name="title" maxlength="200" required value="<%= form.title %>"></label></p>
+  <div id="editor-toolbar"></div>
+  <p><textarea id="post-body" name="body" rows="12" cols="70" required><%= form.body %></textarea></p>
+  <button type="submit">등록</button>
+</form>
+<script src="/static/editor.js"></script>

@@ -1,0 +1,11 @@
+<h1>검색</h1>
+<% if (q === '') { %>
+<p>검색어를 입력하세요.</p>
+<% } else { %>
+<p>"<%= q %>" 검색 결과 <%= posts.length %>건</p>
+<ul>
+  <% for (const p of posts) { %>
+  <li><a href="/ssr/<%= auth %>/posts/<%= p.id %>"><%= p.title %></a> - <%= p.authorName %></li>
+  <% } %>
+</ul>
+<% } %>

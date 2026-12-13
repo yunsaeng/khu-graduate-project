@@ -1,0 +1,10 @@
+<h1>글 목록</h1>
+<% if (posts.length === 0) { %>
+<p>아직 글이 없습니다.</p>
+<% } else { %>
+<ul>
+  <% for (const p of posts) { %>
+  <li><a href="/ssr/<%= auth %>/posts/<%= p.id %>"><%= p.title %></a> - <%= p.authorName %> (<%= p.createdAt.toISOString().slice(0, 10) %>)</li>
+  <% } %>
+</ul>
+<% } %>

@@ -5,7 +5,11 @@ import express from 'express';
 import type { RequestHandler, Response } from 'express';
 import type { AppDeps } from '../app.js';
 import type { AuthMethod } from '../auth/auth-method.js';
+import { addComment, listComments } from '../blog/comments.repo.js';
+import { createPost, deletePost, getPost, listPosts, searchPosts, MAX_SEARCH_LENGTH } from '../blog/posts.repo.js';
+import { sanitizePostBody } from '../blog/sanitize.js';
 import {
+  changePassword,
   createUser,
   verifyPassword,
   DuplicateUsernameError,
@@ -15,7 +19,10 @@ import {
 export type AuthKind = 'session' | 'jwt';
 
 const VIEWS = join(dirname(fileURLToPath(import.meta.url)), 'views');
+const RENDER_OPTIONS = { cache: process.env.NODE_ENV === 'production' };
 const LOGIN_FAILED = '아이디 또는 비밀번호가 올바르지 않습니다';
+const MAX_TITLE = 200;
+const MAX_COMMENT = 1000;
 const LOCKED = '로그인 시도가 너무 많습니다. 잠시 후 다시 시도하세요';
 
 /** view를 layout에 끼워 렌더링합니다. 모든 화면에 SSR 표시와 인증 방식이 들어갑니다. */
@@ -26,9 +33,9 @@ export async function renderPage(
   auth: AuthKind | null,
   data: Record<string, unknown> = {},
 ): Promise<void> {
-  const vars = { render: 'ssr', auth, user: res.locals.user ?? null, title: view, error: null, username: '', ...data };
-  const body = await ejs.renderFile(join(VIEWS, `${view}.ejs`), vars);
-  const html = await ejs.renderFile(join(VIEWS, 'layout.ejs'), { ...vars, body });
+  const vars = { render: 'ssr', auth, user: res.locals.user ?? null, title: view, error: null, username: '', sanitizePostBody, ...data };
+  const body = await ejs.renderFile(join(VIEWS, `${view}.ejs`), vars, RENDER_OPTIONS);
+  const html = await ejs.renderFile(join(VIEWS, 'layout.ejs'), { ...vars, body }, RENDER_OPTIONS);
   res.status(status).type('html').send(html);
 }
 
@@ -93,8 +100,81 @@ export function createSsrRouter(auth: AuthKind, method: AuthMethod, deps: AppDep
     res.redirect(`/ssr/${auth}/login`);
   });
 
-  // Task 9에서 글쓰기 화면으로 바꿉니다
-  router.get('/posts/new', requireLogin, (_req, res) => renderPage(res, 200, 'error', auth, { status: 200, message: '글쓰기' }));
+  router.get('/', (_req, res) => res.redirect(`/ssr/${auth}/posts`));
+
+  router.get('/posts', async (_req, res) => {
+    await renderPage(res, 200, 'posts', auth, { posts: await listPosts(deps.pool) });
+  });
+
+  router.get('/posts/new', requireLogin, (_req, res) => renderPage(res, 200, 'post-new', auth, { form: { title: '', body: '' } }));
+
+  router.post('/posts', requireLogin, async (req, res) => {
+    const form = { title: field(req.body, 'title').trim(), body: field(req.body, 'body') };
+    if (form.title.length < 1 || form.title.length > MAX_TITLE) {
+      return renderPage(res, 400, 'post-new', auth, { form, error: `제목은 1자 이상 ${MAX_TITLE}자 이하여야 합니다` });
+    }
+    if (form.body.trim() === '') {
+      return renderPage(res, 400, 'post-new', auth, { form, error: '본문을 입력하세요' });
+    }
+    // 저장은 원문 그대로, 정화는 출력할 때 합니다
+    const id = await createPost(deps.pool, { authorId: res.locals.user!.id, title: form.title, bodyHtml: form.body });
+    res.redirect(`/ssr/${auth}/posts/${id}`);
+  });
+
+  // 정수가 아니거나 없는 글이면 undefined를 돌려주고 404 화면까지 보냅니다
+  const loadPost = async (id: string, res: Response) => {
+    const post = /^\d+$/.test(id) ? await getPost(deps.pool, Number(id)) : null;
+    if (!post) await renderError(res, auth, 404, '글을 찾을 수 없습니다');
+    return post ?? undefined;
+  };
+
+  const showPost = async (id: string, res: Response, status = 200, commentError: string | null = null, commentBody = '') => {
+    const post = await loadPost(id, res);
+    if (!post) return;
+    const comments = await listComments(deps.pool, post.id);
+    await renderPage(res, status, 'post', auth, { post, comments, commentError, commentBody });
+  };
+
+  router.get('/posts/:id', (req, res) => showPost(req.params.id, res));
+
+  router.post('/posts/:id/delete', requireLogin, async (req, res) => {
+    const id = req.params.id;
+    const result = /^\d+$/.test(id) ? await deletePost(deps.pool, Number(id), res.locals.user!.id) : 'not_found';
+    if (result === 'not_found') return renderError(res, auth, 404, '글을 찾을 수 없습니다');
+    if (result === 'forbidden') return renderError(res, auth, 403, '내 글만 삭제할 수 있습니다');
+    res.redirect(`/ssr/${auth}/posts`);
+  });
+
+  router.post('/posts/:id/comments', requireLogin, async (req, res) => {
+    const post = await loadPost(req.params.id, res);
+    if (!post) return;
+    const body = field(req.body, 'body');
+    if (body.trim() === '' || body.length > MAX_COMMENT) {
+      return showPost(req.params.id, res, 400, `댓글은 1자 이상 ${MAX_COMMENT}자 이하여야 합니다`, body);
+    }
+    await addComment(deps.pool, { postId: post.id, authorId: res.locals.user!.id, body });
+    res.redirect(`/ssr/${auth}/posts/${post.id}`);
+  });
+
+  router.get('/search', async (req, res) => {
+    const raw: unknown = req.query.q;
+    const q = (typeof raw === 'string' ? raw : '').trim().slice(0, MAX_SEARCH_LENGTH);
+    const posts = q === '' ? [] : await searchPosts(deps.pool, q);
+    await renderPage(res, 200, 'search', auth, { q, posts });
+  });
+
+  router.get('/password', requireLogin, (_req, res) => renderPage(res, 200, 'password', auth));
+
+  // 현재 비밀번호를 묻지 않습니다. 이 실습에서 일부러 CSRF 공격 대상으로 둔 경로입니다
+  router.post('/password', requireLogin, async (req, res) => {
+    try {
+      await changePassword(deps.pool, res.locals.user!.id, field(req.body, 'password'));
+    } catch (err) {
+      if (err instanceof ValidationError) return renderPage(res, 400, 'password', auth, { error: err.message });
+      throw err;
+    }
+    res.redirect(`/ssr/${auth}/posts`);
+  });
 
   router.use((_req, res) => renderError(res, auth, 404, '페이지를 찾을 수 없습니다'));
 

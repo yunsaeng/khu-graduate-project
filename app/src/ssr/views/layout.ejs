@@ -16,6 +16,19 @@
       <a href="/ssr/<%= auth %>/register">회원가입</a>
     <% } %>
   </header>
+  <% if (auth) { %>
+  <nav>
+    <a href="/ssr/<%= auth %>/posts">글 목록</a>
+    <% if (user) { %>
+      <a href="/ssr/<%= auth %>/posts/new">글쓰기</a>
+      <a href="/ssr/<%= auth %>/password">비밀번호 변경</a>
+    <% } %>
+    <form method="get" action="/ssr/<%= auth %>/search">
+      <input type="search" name="q" maxlength="200" placeholder="검색">
+      <button type="submit">검색</button>
+    </form>
+  </nav>
+  <% } %>
   <main>
 <%- body %>
   </main>

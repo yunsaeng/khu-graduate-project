@@ -1,3 +1,5 @@
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import type mysql from 'mysql2/promise';
@@ -32,6 +34,8 @@ export function createApp(deps: AppDeps): express.Express {
   app.get('/health', (_req, res) => {
     res.json({ ok: true });
   });
+
+  app.use('/static', express.static(join(dirname(fileURLToPath(import.meta.url)), '../public')));
 
   app.use('/ssr/session', createSsrRouter('session', createSessionAuth(deps.sessionStore, deps.config, deps.pool), deps));
   app.use('/ssr/jwt', createSsrRouter('jwt', createJwtAuth(deps.refreshStore, deps.config, deps.pool), deps));

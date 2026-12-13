@@ -159,7 +159,10 @@ test('알 수 없는 인증 방식과 경로는 404 error 화면', async () => {
 test('처리되지 않은 오류는 스택 없이 500 error 화면', async () => {
   const deps = await appDeps();
   const app = createApp({ ...deps, loginLimiter: { isLocked: async () => { throw new Error('boom-secret'); } } as never });
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
   const res = await request(app).post('/ssr/session/login').type('form').send({ username: 'alice', password: 'x' });
+  expect(logged).toHaveBeenCalledTimes(1);
+  logged.mockRestore();
   expect(res.status).toBe(500);
   expect(res.text).not.toContain('boom-secret');
   expect(res.text).not.toContain('at ');
